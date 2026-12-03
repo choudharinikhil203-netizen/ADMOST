@@ -40,6 +40,7 @@ import type {
   PublisherProfileRecord,
   WebsiteRecord,
 } from './database.phase2';
+import type { MediationPlacementConfig, MediationProvider } from '../mediation/mediation.service';
 
 const GENESIS_HASH = '0000000000000000000000000000000000000000000000000000000000000000';
 const LEDGER_CHAIN_LOCK_KEY_1 = 1872660;
@@ -1660,6 +1661,108 @@ export class PostgresNormalizedRepository {
   }
 
   // --------------------------------------------------------------------------
+  // MEDIATION CONFIGS (MULTI-INSTANCE PERSISTENT)
+  // --------------------------------------------------------------------------
+  async upsertMediationConfig(input: {
+    publisherId: string;
+    adUnitId: string;
+    provider: MediationProvider;
+    placementId: string;
+    appKeyOrId?: string;
+    priority?: number;
+    ecpmFloor?: number;
+    isEnabled?: boolean;
+  }): Promise<MediationPlacementConfig> {
+    return this.withTransaction(async client => {
+      const existingRes = await client.query(
+        'SELECT * FROM mediation_configs WHERE ad_unit_id = $1 AND provider = $2 FOR UPDATE',
+        [input.adUnitId, input.provider],
+      );
+      if (existingRes.rows[0]) {
+        const existing = existingRes.rows[0];
+        if (existing.publisher_id !== input.publisherId) {
+          throw new BadRequestException('Ad unit mediation config belongs to another publisher');
+        }
+        const updated = await client.query(
+          `UPDATE mediation_configs
+           SET placement_id = $1,
+               app_key_or_id = COALESCE($2, app_key_or_id),
+               priority = COALESCE($3, priority),
+               ecpm_floor = COALESCE($4, ecpm_floor),
+               is_enabled = COALESCE($5, is_enabled),
+               updated_at = NOW()
+           WHERE id = $6
+           RETURNING *`,
+          [
+            input.placementId.trim(),
+            input.appKeyOrId?.trim() ?? null,
+            input.priority ?? null,
+            input.ecpmFloor ?? null,
+            input.isEnabled ?? null,
+            existing.id,
+          ],
+        );
+        return this.mapMediationConfig(updated.rows[0]);
+      }
+
+      const inserted = await client.query(
+        `INSERT INTO mediation_configs (
+          id, ad_unit_id, publisher_id, provider, placement_id, app_key_or_id,
+          priority, ecpm_floor, is_enabled
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+        RETURNING *`,
+        [
+          uuidv4(),
+          input.adUnitId,
+          input.publisherId,
+          input.provider,
+          input.placementId.trim(),
+          input.appKeyOrId?.trim() ?? null,
+          input.priority ?? 10,
+          input.ecpmFloor ?? 0,
+          input.isEnabled ?? true,
+        ],
+      );
+      return this.mapMediationConfig(inserted.rows[0]);
+    });
+  }
+
+  async listMediationConfigs(publisherId: string, adUnitId?: string): Promise<MediationPlacementConfig[]> {
+    const res = adUnitId
+      ? await this.pool.query(
+          `SELECT * FROM mediation_configs
+           WHERE publisher_id = $1 AND ad_unit_id = $2
+           ORDER BY ecpm_floor DESC, priority ASC`,
+          [publisherId, adUnitId],
+        )
+      : await this.pool.query(
+          `SELECT * FROM mediation_configs
+           WHERE publisher_id = $1
+           ORDER BY ecpm_floor DESC, priority ASC`,
+          [publisherId],
+        );
+    return res.rows.map((r: any) => this.mapMediationConfig(r));
+  }
+
+  async listMediationConfigsByAdUnit(adUnitId: string): Promise<MediationPlacementConfig[]> {
+    const res = await this.pool.query(
+      `SELECT * FROM mediation_configs
+       WHERE ad_unit_id = $1 AND is_enabled = TRUE
+       ORDER BY ecpm_floor DESC, priority ASC`,
+      [adUnitId],
+    );
+    return res.rows.map((r: any) => this.mapMediationConfig(r));
+  }
+
+  async deleteMediationConfig(id: string, publisherId: string): Promise<boolean> {
+    const res = await this.pool.query(
+      'DELETE FROM mediation_configs WHERE id = $1 AND publisher_id = $2 RETURNING id',
+      [id, publisherId],
+    );
+    return res.rows.length > 0;
+  }
+
+  // --------------------------------------------------------------------------
   // HELPERS & ROW MAPPERS
   // --------------------------------------------------------------------------
   private async attachCreatives(campRows: any[]): Promise<CampaignRecord[]> {
@@ -1915,6 +2018,22 @@ export class PostgresNormalizedRepository {
       reviewedBy: row.reviewed_by ?? undefined,
       reviewedAt: row.reviewed_at ? new Date(row.reviewed_at).toISOString() : undefined,
       rejectionReason: row.rejection_reason ?? undefined,
+      createdAt: new Date(row.created_at).toISOString(),
+      updatedAt: new Date(row.updated_at).toISOString(),
+    };
+  }
+
+  private mapMediationConfig(row: any): MediationPlacementConfig {
+    return {
+      id: row.id,
+      adUnitId: row.ad_unit_id,
+      publisherId: row.publisher_id,
+      provider: row.provider as MediationProvider,
+      placementId: row.placement_id,
+      appKeyOrId: row.app_key_or_id ?? undefined,
+      priority: Number(row.priority),
+      ecpmFloor: Number(row.ecpm_floor),
+      isEnabled: Boolean(row.is_enabled),
       createdAt: new Date(row.created_at).toISOString(),
       updatedAt: new Date(row.updated_at).toISOString(),
     };

@@ -1,14 +1,16 @@
 import { AdFormat, PricingModel } from '@admost/shared-types';
 import { CreateBucketCommand, GetObjectCommand, HeadBucketCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { Readable } from 'node:stream';
+import * as net from 'node:net';
+import { BadRequestException } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { CampaignsService } from './campaigns.service';
 import { CreateCampaignDto } from './dto/create-campaign.dto';
 import { CreativeStorageService, detectCreativeAssetType } from './creative-storage.service';
 
 const s3EnvironmentKeys = [
-  'STORAGE_DRIVER', 'API_BASE_URL', 'S3_ENDPOINT', 'S3_REGION', 'S3_BUCKET',
-  'S3_ACCESS_KEY', 'S3_SECRET_KEY', 'S3_AUTO_CREATE_BUCKET',
+  'STORAGE_DRIVER', 'API_BASE_URL', 'CDN_BASE_URL', 'S3_ENDPOINT', 'S3_REGION', 'S3_BUCKET',
+  'S3_ACCESS_KEY', 'S3_SECRET_KEY', 'S3_AUTO_CREATE_BUCKET', 'CLAMAV_HOST', 'CLAMAV_PORT', 'CLAMAV_REQUIRED',
 ];
 const originalS3Environment: Record<string, string | undefined> = {};
 
@@ -104,5 +106,44 @@ describe('creative asset validation', () => {
       format: AdFormat.BANNER,
       creative: { ...base.creative, mimeType: 'video/mp4' },
     } as CreateCampaignDto)).rejects.toThrow('Banner, interstitial, and native creatives require');
+  });
+
+  it('rejects polyglot payloads, uses CDN_BASE_URL when set, and rejects ClamAV FOUND responses', async () => {
+    const storage = new CreativeStorageService();
+    const polyglotPng = Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      Buffer.from('<script>alert(1)</script>'),
+    ]);
+    await expect(storage.save({ buffer: polyglotPng })).rejects.toThrow(BadRequestException);
+
+    // Test CDN_BASE_URL
+    process.env.CDN_BASE_URL = 'https://cdn.admost.example';
+    (jest.spyOn(S3Client.prototype, 'send') as jest.SpyInstance).mockResolvedValue({});
+    const cdnStorage = new CreativeStorageService();
+    const saved = await cdnStorage.save({ buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) });
+    expect(saved.assetUrl).toMatch(/^https:\/\/cdn\.admost\.example\/api\/v1\/creatives\/assets\/[a-f0-9]{32}\.png$/);
+
+    // Test ClamAV zINSTREAM TCP rejection
+    const server = net.createServer(socket => {
+      socket.on('data', chunk => {
+        if (chunk.includes(Buffer.alloc(4, 0))) {
+          socket.end('stream: Eicar-Test-Signature FOUND\0');
+        }
+      });
+    });
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address() as net.AddressInfo;
+
+    try {
+      process.env.CLAMAV_HOST = '127.0.0.1';
+      process.env.CLAMAV_PORT = String(address.port);
+      process.env.CLAMAV_REQUIRED = 'true';
+      const avStorage = new CreativeStorageService();
+      await expect(
+        avStorage.save({ buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) }),
+      ).rejects.toThrow('failed malware inspection');
+    } finally {
+      await new Promise<void>(resolve => server.close(() => resolve()));
+    }
   });
 });

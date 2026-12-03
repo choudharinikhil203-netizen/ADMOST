@@ -1,5 +1,6 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { v4 as uuidv4 } from 'uuid';
+import { DatabaseService } from '../database/database.service';
 
 export enum MediationProvider {
   ADMOB = 'ADMOB',
@@ -60,7 +61,9 @@ const PROVIDER_ENV_REQUIREMENTS: Record<MediationProvider, { displayName: string
 
 @Injectable()
 export class MediationService {
-  private readonly configs = new Map<string, MediationPlacementConfig>();
+  private readonly devConfigs = new Map<string, MediationPlacementConfig>();
+
+  constructor(@Optional() private readonly db?: DatabaseService) {}
 
   getProviderStatuses(): MediationProviderStatus[] {
     return (Object.keys(PROVIDER_ENV_REQUIREMENTS) as MediationProvider[]).map(provider => {
@@ -81,7 +84,7 @@ export class MediationService {
     return meta.envVars.every(key => Boolean(process.env[key]?.trim()));
   }
 
-  upsertConfig(input: {
+  async upsertConfig(input: {
     publisherId: string;
     adUnitId: string;
     provider: MediationProvider;
@@ -90,7 +93,7 @@ export class MediationService {
     priority?: number;
     ecpmFloor?: number;
     isEnabled?: boolean;
-  }): MediationPlacementConfig {
+  }): Promise<MediationPlacementConfig> {
     if (!Object.values(MediationProvider).includes(input.provider)) {
       throw new BadRequestException(`Unsupported mediation provider: ${input.provider}`);
     }
@@ -98,7 +101,12 @@ export class MediationService {
       throw new BadRequestException('placementId is required for mediation configuration');
     }
 
-    const existing = Array.from(this.configs.values()).find(
+    const pg = this.db?.getPostgresRepository();
+    if (pg) {
+      return pg.upsertMediationConfig(input);
+    }
+
+    const existing = Array.from(this.devConfigs.values()).find(
       c => c.adUnitId === input.adUnitId && c.provider === input.provider,
     );
     const now = new Date().toISOString();
@@ -128,33 +136,53 @@ export class MediationService {
       createdAt: now,
       updatedAt: now,
     };
-    this.configs.set(created.id, created);
+    this.devConfigs.set(created.id, created);
     return { ...created };
   }
 
-  listConfigs(publisherId: string, adUnitId?: string): MediationPlacementConfig[] {
-    return Array.from(this.configs.values())
+  async listConfigs(publisherId: string, adUnitId?: string): Promise<MediationPlacementConfig[]> {
+    const pg = this.db?.getPostgresRepository();
+    if (pg) {
+      return pg.listMediationConfigs(publisherId, adUnitId);
+    }
+
+    return Array.from(this.devConfigs.values())
       .filter(c => c.publisherId === publisherId && (!adUnitId || c.adUnitId === adUnitId))
       .sort((a, b) => b.ecpmFloor - a.ecpmFloor || a.priority - b.priority)
       .map(c => ({ ...c }));
   }
 
-  deleteConfig(id: string, publisherId: string): void {
-    const existing = this.configs.get(id);
+  async deleteConfig(id: string, publisherId: string): Promise<void> {
+    const pg = this.db?.getPostgresRepository();
+    if (pg) {
+      const deleted = await pg.deleteMediationConfig(id, publisherId);
+      if (!deleted) {
+        throw new NotFoundException('Mediation configuration not found');
+      }
+      return;
+    }
+
+    const existing = this.devConfigs.get(id);
     if (!existing || existing.publisherId !== publisherId) {
       throw new NotFoundException('Mediation configuration not found');
     }
-    this.configs.delete(id);
+    this.devConfigs.delete(id);
   }
 
   /**
    * Builds an ordered waterfall of configured external mediation adapters for an ad unit.
    * Unconfigured providers are excluded from active waterfall execution (never simulated).
    */
-  resolveActiveWaterfall(adUnitId: string): MediationWaterfallEntry[] {
-    return Array.from(this.configs.values())
-      .filter(c => c.adUnitId === adUnitId && c.isEnabled && this.isProviderConfigured(c.provider))
-      .sort((a, b) => b.ecpmFloor - a.ecpmFloor || a.priority - b.priority)
+  async resolveActiveWaterfall(adUnitId: string): Promise<MediationWaterfallEntry[]> {
+    const pg = this.db?.getPostgresRepository();
+    const configs = pg
+      ? await pg.listMediationConfigsByAdUnit(adUnitId)
+      : Array.from(this.devConfigs.values())
+          .filter(c => c.adUnitId === adUnitId && c.isEnabled)
+          .sort((a, b) => b.ecpmFloor - a.ecpmFloor || a.priority - b.priority);
+
+    return configs
+      .filter(c => c.isEnabled && this.isProviderConfigured(c.provider))
       .map(c => ({
         provider: c.provider,
         placementId: c.placementId,
