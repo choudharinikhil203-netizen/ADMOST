@@ -1,0 +1,24 @@
+{
+  "name": "@admost/developer-portal",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ADMOST Developer Portal, Android SDK Guides, and API Reference",
+  "scripts": {
+    "dev": "next dev -p 3004",
+    "build": "next build",
+    "start": "next start -p 3004"
+  },
+  "dependencies": {
+    "@admost/shared-types": "*",
+    "@admost/shared-ui": "*",
+    "next": "^14.2.3",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.12.7",
+    "@types/react": "^18.2.0",
+    "@types/react-dom": "^18.2.0",
+    "typescript": "^5.4.5"
+  }
+}

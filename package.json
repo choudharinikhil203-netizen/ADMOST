@@ -1,0 +1,29 @@
+{
+  "name": "admost-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ADMOST - Global Advertising Network Monorepo",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "build:packages": "npm run build --workspace=packages/shared-types && npm run build --workspace=packages/shared-ui && npm run build --workspace=packages/web-sdk",
+    "build:api": "npm run build --workspace=apps/api-server",
+    "test": "npm run test --workspaces --if-present",
+    "test:backend": "npm run test --workspace=apps/api-server",
+    "dev:api": "npm run dev --workspace=apps/api-server",
+    "dev:advertiser": "npm run dev --workspace=apps/advertiser-dashboard",
+    "dev:publisher": "npm run dev --workspace=apps/publisher-dashboard",
+    "dev:admin": "npm run dev --workspace=apps/admin-dashboard",
+    "dev:developer": "npm run dev --workspace=apps/developer-portal"
+  },
+  "devDependencies": {
+    "next": "^14.2.3",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "rimraf": "^5.0.7",
+    "typescript": "^5.4.5"
+  }
+}

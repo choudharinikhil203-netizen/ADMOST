@@ -1,0 +1,21 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "CommonJS",
+    "moduleResolution": "node",
+    "declaration": true,
+    "sourceMap": true,
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "baseUrl": ".",
+    "paths": {
+      "@admost/shared-types": ["packages/shared-types/src"],
+      "@admost/shared-types/*": ["packages/shared-types/src/*"],
+      "@admost/shared-ui": ["packages/shared-ui/src"],
+      "@admost/shared-ui/*": ["packages/shared-ui/src/*"]
+    }
+  },
+  "exclude": ["node_modules", "dist", ".next", "build", "sdk/android"]
+}

@@ -1,0 +1,29 @@
+FROM node:20-alpine AS builder
+
+WORKDIR /app
+
+# Copy root workspace configurations
+COPY package*.json tsconfig.json ./
+COPY packages/shared-types ./packages/shared-types
+COPY apps/api-server ./apps/api-server
+
+# Install and build
+RUN npm ci
+RUN npm run build --workspace=packages/shared-types
+RUN npm run build --workspace=apps/api-server
+
+FROM node:20-alpine AS runner
+WORKDIR /app
+ENV NODE_ENV=production
+
+COPY package*.json ./
+COPY packages/shared-types/package*.json ./packages/shared-types/
+COPY apps/api-server/package*.json ./apps/api-server/
+
+RUN npm ci --omit=dev
+
+COPY --from=builder /app/packages/shared-types/dist ./packages/shared-types/dist
+COPY --from=builder /app/apps/api-server/dist ./apps/api-server/dist
+
+EXPOSE 4000
+CMD ["node", "apps/api-server/dist/main.js"]

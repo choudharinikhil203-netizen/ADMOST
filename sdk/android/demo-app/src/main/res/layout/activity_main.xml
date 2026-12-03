@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="#0f172a"
+    android:padding="20dp">
+
+    <!-- Header -->
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="ADMOST SDK DEMO"
+        android:textSize="22sp"
+        android:textStyle="bold"
+        android:textColor="#38bdf8" />
+
+    <TextView
+        android:id="@+id/statusText"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Initializing ADMOST SDK..."
+        android:textSize="13sp"
+        android:textColor="#94a3b8"
+        android:layout_marginTop="4dp"
+        android:layout_marginBottom="24dp" />
+
+    <!-- Action Buttons -->
+    <Button
+        android:id="@+id/btnLoadBanner"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Load Banner (320x50)"
+        android:backgroundTint="#2563eb"
+        android:textColor="#ffffff"
+        android:layout_marginBottom="12dp" />
+
+    <Button
+        android:id="@+id/btnShowInterstitial"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Load &amp; Show Interstitial Ad"
+        android:backgroundTint="#475569"
+        android:textColor="#ffffff"
+        android:layout_marginBottom="12dp" />
+
+    <Button
+        android:id="@+id/btnShowRewarded"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Watch Rewarded Video (+100 Coins)"
+        android:backgroundTint="#059669"
+        android:textColor="#ffffff"
+        android:layout_marginBottom="12dp" />
+
+    <Button
+        android:id="@+id/btnLoadNative"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Load Native Ad Placement"
+        android:backgroundTint="#7c3aed"
+        android:textColor="#ffffff"
+        android:layout_marginBottom="24dp" />
+
+    <!-- Native Ad Container -->
+    <FrameLayout
+        android:id="@+id/nativeAdContainer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="#1e293b"
+        android:padding="12dp"
+        android:visibility="gone"
+        android:layout_marginBottom="20dp" />
+
+    <!-- Console Log Display -->
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="SDK Event Console:"
+        android:textSize="12sp"
+        android:textStyle="bold"
+        android:textColor="#cbd5e1"
+        android:layout_marginBottom="4dp" />
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:background="#090d16"
+        android:padding="8dp">
+
+        <TextView
+            android:id="@+id/consoleLog"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:fontFamily="monospace"
+            android:textSize="11sp"
+            android:textColor="#34d399"
+            android:text="[Ready] Waiting for interaction...\n" />
+    </ScrollView>
+
+    <!-- Banner Container at Bottom -->
+    <FrameLayout
+        android:id="@+id/bannerContainer"
+        android:layout_width="match_parent"
+        android:layout_height="50dp"
+        android:layout_marginTop="16dp"
+        android:background="#1e293b" />
+
+</LinearLayout>
