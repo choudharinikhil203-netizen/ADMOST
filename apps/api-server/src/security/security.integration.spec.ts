@@ -1,5 +1,8 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import * as request from 'supertest';
 import helmet from 'helmet';
 import { AppModule } from '../app.module';
@@ -8,10 +11,14 @@ import { TransformInterceptor } from '../common/interceptors/transform.intercept
 
 describe('Security, Integration & Load Verification', () => {
   let app: INestApplication;
+  const testDbFile = path.join(os.tmpdir(), `qorvyntara-${process.pid}-security-int.json`);
   const origDbFile = process.env.DATABASE_FILE_PATH;
 
   beforeAll(async () => {
-    process.env.DATABASE_FILE_PATH = `./data/test_sec_${Date.now()}.json`;
+    process.env.DATABASE_FILE_PATH = testDbFile;
+    if (fs.existsSync(testDbFile)) {
+      try { fs.unlinkSync(testDbFile); } catch {}
+    }
     app = await NestFactory.create(AppModule, { logger: false });
     app.use(helmet({ contentSecurityPolicy: false }));
     app.useGlobalFilters(new AllExceptionsFilter());
@@ -22,6 +29,9 @@ describe('Security, Integration & Load Verification', () => {
 
   afterAll(async () => {
     await app?.close();
+    if (fs.existsSync(testDbFile)) {
+      try { fs.unlinkSync(testDbFile); } catch {}
+    }
     if (origDbFile === undefined) delete process.env.DATABASE_FILE_PATH;
     else process.env.DATABASE_FILE_PATH = origDbFile;
   });
