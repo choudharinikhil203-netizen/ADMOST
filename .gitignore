@@ -25,11 +25,15 @@ local.properties
 *.pem
 *.key
 
-# Database
+# Database & Backups
 *.sqlite
 *.sqlite3
 *.db
 data/
+uploads/
+*.tar.gz
+*.zip
+live-integration-logs/
 
 # Logs
 logs/

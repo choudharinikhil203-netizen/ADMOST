@@ -1,5 +1,8 @@
 name: ADMOST Live Infrastructure Integration
 
+permissions:
+  contents: read
+
 on:
   workflow_dispatch:
   push:
