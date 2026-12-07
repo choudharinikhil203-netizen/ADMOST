@@ -43,4 +43,18 @@ describe('validateProductionConfiguration', () => {
     config.eventTokenSecret = 'admost_cryptographic_event_token_signing_key_32chars!';
     expect(() => validateProductionConfiguration(config)).toThrow('Unsafe production configuration');
   });
+
+  it('rejects non-TLS Redis, non-HTTPS CDN_BASE_URL, and unencrypted DB when DATABASE_REQUIRE_SSL=true', () => {
+    const priorRequireSsl = process.env.DATABASE_REQUIRE_SSL;
+    process.env.DATABASE_REQUIRE_SSL = 'true';
+    try {
+      const config = productionConfig();
+      config.redis.url = 'redis://cache:6379';
+      config.storage.cdnBaseUrl = 'http://cdn.admost.example';
+      expect(() => validateProductionConfiguration(config)).toThrow('rediss://');
+    } finally {
+      if (priorRequireSsl === undefined) delete process.env.DATABASE_REQUIRE_SSL;
+      else process.env.DATABASE_REQUIRE_SSL = priorRequireSsl;
+    }
+  });
 });
