@@ -1,3 +1,5 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import { AppConfig, validateProductionConfiguration } from './configuration';
 
 const productionConfig = (): AppConfig => ({
@@ -56,5 +58,17 @@ describe('validateProductionConfiguration', () => {
       if (priorRequireSsl === undefined) delete process.env.DATABASE_REQUIRE_SSL;
       else process.env.DATABASE_REQUIRE_SSL = priorRequireSsl;
     }
+  });
+
+  it('uses public Chainguard MinIO image without obsolete version key and passes CI secrets at job level', () => {
+    const repoRoot = path.resolve(__dirname, '../../../..');
+    const compose = fs.readFileSync(path.join(repoRoot, 'infrastructure/docker/docker-compose.yml'), 'utf8');
+    const workflow = fs.readFileSync(path.join(repoRoot, '.github/workflows/live-integration.yml'), 'utf8');
+
+    expect(compose).not.toMatch(/^version:/m);
+    expect(compose).not.toContain('image: minio/minio:');
+    expect(compose).toContain('image: cgr.dev/chainguard/minio:latest');
+    expect(compose).toContain('${JWT_REFRESH_SECRET:?');
+    expect(workflow).toMatch(/runs-on:\s*ubuntu-latest\s*\r?\n\s*env:\s*[\s\S]*JWT_REFRESH_SECRET:/);
   });
 });

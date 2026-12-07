@@ -14,6 +14,17 @@ jobs:
   live-docker-integration:
     name: Live PostgreSQL, Redis, MinIO, ClamAV & API Integration
     runs-on: ubuntu-latest
+    env:
+      POSTGRES_USER: admost_user
+      POSTGRES_PASSWORD: admost_ci_pg_password_2026
+      POSTGRES_DB: admost_db
+      MINIO_ROOT_USER: minio_admin
+      MINIO_ROOT_PASSWORD: minio_ci_password_2026
+      JWT_ACCESS_SECRET: ci_live_jwt_access_secret_32_characters_long_1
+      JWT_REFRESH_SECRET: ci_live_jwt_refresh_secret_32_characters_long_2
+      EVENT_TOKEN_SECRET: ci_live_event_token_secret_32_characters_long_3
+      EDGE_GEO_HEADER_SECRET: ci_live_edge_geo_secret_32_characters_long_4
+      CLAMAV_REQUIRED: 'true'
     steps:
       - uses: actions/checkout@v4
 
@@ -27,35 +38,44 @@ jobs:
 
       - name: Start Docker Compose infrastructure (PostgreSQL, Redis, MinIO, ClamAV, API)
         working-directory: infrastructure/docker
-        env:
-          POSTGRES_USER: admost_user
-          POSTGRES_PASSWORD: admost_ci_pg_password_2026
-          POSTGRES_DB: admost_db
-          MINIO_ROOT_USER: minio_admin
-          MINIO_ROOT_PASSWORD: minio_ci_password_2026
-          JWT_ACCESS_SECRET: ci_live_jwt_access_secret_32_characters_long_1
-          JWT_REFRESH_SECRET: ci_live_jwt_refresh_secret_32_characters_long_2
-          EVENT_TOKEN_SECRET: ci_live_event_token_secret_32_characters_long_3
-          EDGE_GEO_HEADER_SECRET: ci_live_edge_geo_secret_32_characters_long_4
-          CLAMAV_REQUIRED: 'true'
         run: |
           docker compose up -d --build
+
+          echo "Waiting for MinIO readiness..."
+          minio_ready=0
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:9000/minio/health/live >/dev/null; then
+              echo "MinIO is ready."
+              minio_ready=1
+              break
+            fi
+            sleep 3
+          done
+          [ "$minio_ready" -eq 1 ]
+
           echo "Waiting for API server health..."
+          api_ready=0
           for i in $(seq 1 40); do
             if curl -fsS http://localhost:4000/health >/dev/null; then
               echo "API server is healthy."
+              api_ready=1
               break
             fi
             sleep 5
           done
+          [ "$api_ready" -eq 1 ]
+
           echo "Waiting for ClamAV daemon readiness..."
+          clam_ready=0
           for i in $(seq 1 40); do
             if docker compose exec -T clamav /usr/local/bin/clamdcheck.sh >/dev/null 2>&1; then
               echo "ClamAV is ready."
+              clam_ready=1
               break
             fi
             sleep 5
           done
+          [ "$clam_ready" -eq 1 ]
 
       - name: Run live infrastructure integration suite
         env:
