@@ -1,0 +1,82 @@
+name: ADMOST Live Infrastructure Integration
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  live-docker-integration:
+    name: Live PostgreSQL, Redis, MinIO, ClamAV & API Integration
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies (pg, redis) for integration runner
+        run: npm ci
+
+      - name: Start Docker Compose infrastructure (PostgreSQL, Redis, MinIO, ClamAV, API)
+        working-directory: infrastructure/docker
+        env:
+          POSTGRES_USER: admost_user
+          POSTGRES_PASSWORD: admost_ci_pg_password_2026
+          POSTGRES_DB: admost_db
+          MINIO_ROOT_USER: minio_admin
+          MINIO_ROOT_PASSWORD: minio_ci_password_2026
+          JWT_ACCESS_SECRET: ci_live_jwt_access_secret_32_characters_long_1
+          JWT_REFRESH_SECRET: ci_live_jwt_refresh_secret_32_characters_long_2
+          EVENT_TOKEN_SECRET: ci_live_event_token_secret_32_characters_long_3
+          EDGE_GEO_HEADER_SECRET: ci_live_edge_geo_secret_32_characters_long_4
+          CLAMAV_REQUIRED: 'true'
+        run: |
+          docker compose up -d --build
+          echo "Waiting for API server health..."
+          for i in $(seq 1 40); do
+            if curl -fsS http://localhost:4000/health >/dev/null; then
+              echo "API server is healthy."
+              break
+            fi
+            sleep 5
+          done
+          echo "Waiting for ClamAV daemon readiness..."
+          for i in $(seq 1 40); do
+            if docker compose exec -T clamav /usr/local/bin/clamdcheck.sh >/dev/null 2>&1; then
+              echo "ClamAV is ready."
+              break
+            fi
+            sleep 5
+          done
+
+      - name: Run live infrastructure integration suite
+        env:
+          API_URL: http://localhost:4000
+          DATABASE_URL: postgresql://admost_user:admost_ci_pg_password_2026@localhost:5432/admost_db
+          REDIS_URL: redis://localhost:6379
+        run: node tests/integration/verify-live-infra.mjs
+
+      - name: Collect Docker Compose logs
+        if: always()
+        working-directory: infrastructure/docker
+        run: |
+          mkdir -p ../../live-integration-logs
+          docker compose ps > ../../live-integration-logs/compose-ps.txt || true
+          docker compose logs --no-color > ../../live-integration-logs/compose-logs.txt || true
+
+      - name: Upload integration logs artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-integration-logs
+          path: live-integration-logs/
+
+      - name: Cleanup Docker Compose containers and volumes
+        if: always()
+        working-directory: infrastructure/docker
+        run: docker compose down -v

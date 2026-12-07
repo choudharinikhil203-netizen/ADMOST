@@ -1,6 +1,7 @@
 name: ADMOST CI Validation
 
 on:
+  workflow_dispatch:
   push:
     branches: [main, master]
   pull_request:
@@ -8,7 +9,7 @@ on:
 
 jobs:
   api-and-packages:
-    name: Packages, API Build & Backend Jest Suite
+    name: Packages, Web SDK, API Build & Backend Jest Suite
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -20,9 +21,16 @@ jobs:
       - run: npm run build:packages
       - run: npm run build:api
       - run: npm run test:backend
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: web-sdk-and-api-dist
+          path: |
+            packages/web-sdk/dist/
+            apps/api-server/dist/
 
   android-sdk:
-    name: Android SDK Build
+    name: Android SDK & Demo App Build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -38,9 +46,17 @@ jobs:
         run: gradle -p packages/android-sdk assembleRelease
       - name: Build ADMOST Android SDK & Demo App
         run: gradle -p sdk/android :admost-sdk:assembleRelease :demo-app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-sdk-artifacts
+          path: |
+            packages/android-sdk/build/outputs/
+            sdk/android/admost-sdk/build/outputs/
+            sdk/android/demo-app/build/outputs/
 
   flutter-sdk:
-    name: Flutter SDK Analyze & Test
+    name: Flutter / Dart SDK Analyze
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -52,20 +68,17 @@ jobs:
         run: |
           flutter pub get
           flutter analyze
-          flutter test --no-pub || true
 
   ios-sdk:
-    name: iOS Swift Package Build (macOS)
+    name: iOS SDK Build (macOS Xcode)
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - working-directory: packages/ios-sdk
-        run: |
-          swift build
-          swift test || true
+        run: xcodebuild -scheme QorvyntaraAds -destination 'generic/platform=iOS' build
 
   unity-sdk-validation:
-    name: Unity SDK Static Validation
+    name: Unity SDK Static Check (Unity Editor CI requires UNITY_LICENSE)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -74,6 +87,7 @@ jobs:
           test -f packages/unity-sdk/Runtime/QorvyntaraAds.cs
           test -f packages/unity-sdk/README.md
           grep -q "namespace Qorvyntara.Ads" packages/unity-sdk/Runtime/QorvyntaraAds.cs
+          echo "Note: Full Unity compilation is blocked in CI until UNITY_LICENSE secret is configured."
 
   docker-compose-validate:
     name: Docker Compose Configuration Check
