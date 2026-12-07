@@ -44,6 +44,15 @@ export interface TrackingUrls {
   rewardUrl?: string;
 }
 
+export interface MediationWaterfallEntry {
+  provider: string;
+  placementId: string;
+  appKeyOrId?: string;
+  priority: number;
+  ecpmFloor: number;
+  adapterConfigured: boolean;
+}
+
 export interface AdResponsePayload {
   success: boolean;
   adId?: string;
@@ -57,6 +66,8 @@ export interface AdResponsePayload {
   tracking: TrackingUrls;
   signedToken: string;
   isTestAd: boolean;
+  nonPersonalized?: boolean;
+  mediationWaterfall?: MediationWaterfallEntry[];
   expiresAt: string;
   noFillReason?: string;
 }

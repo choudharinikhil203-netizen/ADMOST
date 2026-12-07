@@ -25,6 +25,8 @@ export class FraudService {
     appId?: string;
     publisherId?: string;
     adUnitId?: string;
+    country?: string;
+    tokenCountry?: string;
     eventType: 'IMPRESSION' | 'CLICK';
   }): Promise<{ isAllowed: boolean; riskScore: number; reason?: string }> {
     const now = Date.now();
@@ -106,7 +108,55 @@ export class FraudService {
       }
     }
 
+    // 4. Geo Mismatch between Edge Country and Signed Token Country
+    if (
+      params.country &&
+      params.tokenCountry &&
+      params.country !== 'ZZ' &&
+      params.tokenCountry !== 'ZZ' &&
+      params.country.toUpperCase() !== params.tokenCountry.toUpperCase()
+    ) {
+      this.metrics?.recordFraudBlock(FraudDetectionRule.GEO_MISMATCH);
+      await this.recordAlertOnce(`geo-mismatch:${params.publisherId || ''}:${params.appId || ''}:${params.ipHash}`, {
+        rule: FraudDetectionRule.GEO_MISMATCH,
+        riskLevel: FraudRiskLevel.MEDIUM,
+        publisherId: params.publisherId,
+        appId: params.appId,
+        adUnitId: params.adUnitId,
+        details: { requestCountry: params.country, tokenCountry: params.tokenCountry, ipHash: params.ipHash },
+        actionTaken: 'BLOCKED'
+      });
+      return { isAllowed: false, riskScore: 70, reason: 'GEO_MISMATCH_DETECTED' };
+    }
+
     return { isAllowed: true, riskScore: 0 };
+  }
+
+  /**
+   * Flags unrealistic CTR (> 25% over at least 20 impressions) on non-rewarded placements.
+   */
+  async evaluateCtrAnomaly(params: {
+    publisherId?: string;
+    appId?: string;
+    adUnitId?: string;
+    impressions: number;
+    clicks: number;
+  }): Promise<{ anomalyDetected: boolean; ctr: number }> {
+    const ctr = params.impressions > 0 ? params.clicks / params.impressions : 0;
+    if (params.impressions >= 20 && ctr > 0.25) {
+      this.metrics?.recordFraudBlock(FraudDetectionRule.UNREALISTIC_CTR);
+      await this.recordAlertOnce(`ctr:${params.publisherId || ''}:${params.adUnitId || ''}`, {
+        rule: FraudDetectionRule.UNREALISTIC_CTR,
+        riskLevel: FraudRiskLevel.HIGH,
+        publisherId: params.publisherId,
+        appId: params.appId,
+        adUnitId: params.adUnitId,
+        details: { impressions: params.impressions, clicks: params.clicks, ctr: Number(ctr.toFixed(4)) },
+        actionTaken: 'BLOCKED',
+      });
+      return { anomalyDetected: true, ctr };
+    }
+    return { anomalyDetected: false, ctr };
   }
 
   private async recordAlertOnce(

@@ -45,4 +45,28 @@ describe('FraudService', () => {
     expect(blocked.isAllowed).toBe(false);
     expect(blocked.reason).toBe('CLICK_SPAM_RATE_LIMIT_EXCEEDED');
   });
+
+  it('blocks geo mismatches and flags unrealistic CTR (>25% over >=20 impressions)', async () => {
+    const db = { recordFraudAlert: jest.fn().mockResolvedValue(undefined) } as any;
+    const service = new FraudService(db);
+
+    const geoMismatch = await service.evaluateTraffic({
+      ipHash: 'ip-geo',
+      userAgent: 'Mozilla/5.0 (Linux; Android 14)',
+      country: 'US',
+      tokenCountry: 'IN',
+      eventType: 'CLICK',
+    });
+    expect(geoMismatch.isAllowed).toBe(false);
+    expect(geoMismatch.reason).toBe('GEO_MISMATCH_DETECTED');
+
+    const ctrResult = await service.evaluateCtrAnomaly({
+      publisherId: 'pub-1',
+      adUnitId: 'unit-1',
+      impressions: 20,
+      clicks: 8,
+    });
+    expect(ctrResult.anomalyDetected).toBe(true);
+    expect(ctrResult.ctr).toBe(0.4);
+  });
 });

@@ -94,7 +94,13 @@ export const validateProductionConfiguration = (config: AppConfig): void => {
 
   const failures: string[] = [];
   if (config.database.type !== 'postgres') failures.push('DATABASE_URL must use PostgreSQL');
+  if (process.env.DATABASE_REQUIRE_SSL === 'true' && !/sslmode=(require|verify-ca|verify-full)/i.test(config.database.url)) {
+    failures.push('DATABASE_URL must enforce SSL (sslmode=require or verify-full) when DATABASE_REQUIRE_SSL=true');
+  }
   if (!config.redis.enabled) failures.push('REDIS_ENABLED must be true');
+  if (!config.redis.url.startsWith('rediss://') && process.env.REDIS_ALLOW_INSECURE_INTERNAL !== 'true') {
+    failures.push('REDIS_URL must use TLS (rediss://) in production unless REDIS_ALLOW_INSECURE_INTERNAL=true');
+  }
   if (config.storage.driver !== 's3') failures.push('STORAGE_DRIVER must be s3');
   if (!config.storage.s3Bucket || !config.storage.s3AccessKey || !config.storage.s3SecretKey) {
     failures.push('S3_BUCKET, S3_ACCESS_KEY, and S3_SECRET_KEY must be configured');

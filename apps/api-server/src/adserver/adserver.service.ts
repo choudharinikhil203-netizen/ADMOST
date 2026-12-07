@@ -22,6 +22,8 @@ import { CryptoUtil } from '../common/utils/crypto.util';
 import { loadConfiguration, AppConfig } from '../config/configuration';
 import { v4 as uuidv4 } from 'uuid';
 import { RateLimitService } from '../security/rate-limit.service';
+import { MediationService } from '../mediation/mediation.service';
+import { MetricsService } from '../health/metrics.service';
 
 @Injectable()
 export class AdserverService {
@@ -32,6 +34,8 @@ export class AdserverService {
     private db: DatabaseService,
     @Optional() private readonly phase2?: Phase2Repository,
     @Optional() private readonly rateLimit?: RateLimitService,
+    @Optional() private readonly mediation?: MediationService,
+    @Optional() private readonly metrics?: MetricsService,
   ) {
     this.config = loadConfiguration();
   }
@@ -187,11 +191,19 @@ export class AdserverService {
       };
     }
 
-    // 2. Child-Directed & Privacy Restrictions
+    // 2. Child-Directed & Privacy Consent Restrictions (COPPA / GDPR / India DPDP / US Privacy)
     const isChildDirected = Boolean(dto.consent?.coppaChildDirected);
     const country = (dto.device?.country || 'ZZ').toUpperCase();
+    const gdprMissingConsent = Boolean(dto.consent?.gdprApplies) && !dto.consent?.gdprConsentString?.trim();
+    const dpdpDenied = country === 'IN' && dto.consent?.dpdpConsent === false;
+    const usPrivacyOptOut =
+      typeof dto.consent?.usPrivacy === 'string' &&
+      dto.consent.usPrivacy.length === 4 &&
+      dto.consent.usPrivacy[2]?.toUpperCase() === 'Y';
+    const nonPersonalizedOnly = isChildDirected || gdprMissingConsent || dpdpDenied || usPrivacyOptOut;
+
     const ipAddress = dto.device?.ip || '';
-    const ipHash = ipAddress ? CryptoUtil.hashIpAddress(ipAddress, this.config.eventTokenSecret) : '';
+    const ipHash = !isChildDirected && ipAddress ? CryptoUtil.hashIpAddress(ipAddress, this.config.eventTokenSecret) : '';
 
     // 3. Find Eligible Active Campaigns
     const activeCampaigns = isTestMode ? [] : await this.db.listActiveCampaigns(adFormat);
@@ -231,8 +243,8 @@ export class AdserverService {
         }
       }
 
-      // Prohibit child-directed behavioral targeting
-      if (isChildDirected && campaign.targeting.categories?.includes('GAMBLING')) {
+      // Prohibit child-directed behavioral targeting & restricted categories
+      if (isChildDirected && campaign.targeting.categories?.some(cat => ['GAMBLING', 'ADULT', 'DATING', 'ALCOHOL'].includes(cat))) {
         continue;
       }
 
@@ -321,6 +333,7 @@ export class AdserverService {
       const signedToken = this.generateSignedToken(signedPayload);
       const baseUrl = this.config.apiBaseUrl;
 
+      this.metrics?.recordAdRequest(adFormat, true);
       return {
         success: true,
         adId,
@@ -342,6 +355,7 @@ export class AdserverService {
         },
         signedToken,
         isTestAd: false,
+        nonPersonalized: nonPersonalizedOnly,
         expiresAt: new Date(expiresAtMs).toISOString()
       };
     }
@@ -402,7 +416,9 @@ export class AdserverService {
       };
     }
 
-    // 7. No-Fill: Never show unapproved or ineligible ads
+    // 7. Mediation Waterfall Fallback / No-Fill: Never show unapproved or ineligible ads
+    const mediationWaterfall = this.mediation ? await this.mediation.resolveActiveWaterfall(adUnit.id) : [];
+    this.metrics?.recordAdRequest(adFormat, false);
     return {
       success: false,
       adUnitId: adUnit.id,
@@ -410,8 +426,10 @@ export class AdserverService {
       tracking: { impressionUrl: '', clickUrl: '' },
       signedToken: '',
       isTestAd: false,
+      nonPersonalized: nonPersonalizedOnly,
+      mediationWaterfall: mediationWaterfall.length > 0 ? mediationWaterfall : undefined,
       expiresAt: new Date(now + 900000).toISOString(),
-      noFillReason: 'NO_ELIGIBLE_CAMPAIGN'
+      noFillReason: mediationWaterfall.length > 0 ? 'MEDIATION_FALLBACK' : 'NO_ELIGIBLE_CAMPAIGN'
     };
   }
 
