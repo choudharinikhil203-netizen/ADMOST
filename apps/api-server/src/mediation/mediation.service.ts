@@ -7,6 +7,9 @@ export enum MediationProvider {
   APPLOVIN_MAX = 'APPLOVIN_MAX',
   UNITY_ADS = 'UNITY_ADS',
   META_AUDIENCE_NETWORK = 'META_AUDIENCE_NETWORK',
+  MINTEGRAL = 'MINTEGRAL',
+  PANGLE = 'PANGLE',
+  INMOBI = 'INMOBI',
 }
 
 export interface MediationPlacementConfig {
@@ -56,6 +59,18 @@ const PROVIDER_ENV_REQUIREMENTS: Record<MediationProvider, { displayName: string
   [MediationProvider.META_AUDIENCE_NETWORK]: {
     displayName: 'Meta Audience Network',
     envVars: ['META_AUDIENCE_APP_ID', 'META_AUDIENCE_APP_SECRET'],
+  },
+  [MediationProvider.MINTEGRAL]: {
+    displayName: 'Mintegral',
+    envVars: ['MINTEGRAL_APP_ID', 'MINTEGRAL_APP_KEY'],
+  },
+  [MediationProvider.PANGLE]: {
+    displayName: 'Pangle',
+    envVars: ['PANGLE_APP_ID', 'PANGLE_SECURITY_KEY'],
+  },
+  [MediationProvider.INMOBI]: {
+    displayName: 'InMobi',
+    envVars: ['INMOBI_ACCOUNT_ID', 'INMOBI_SECRET_KEY'],
   },
 };
 

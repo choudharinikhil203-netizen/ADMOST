@@ -18,11 +18,14 @@ describe('MediationService', () => {
 
     const service = new MediationService();
     const statuses = service.getProviderStatuses();
+    expect(statuses).toHaveLength(7);
     const admob = statuses.find(s => s.provider === MediationProvider.ADMOB);
     const max = statuses.find(s => s.provider === MediationProvider.APPLOVIN_MAX);
+    const inmobi = statuses.find(s => s.provider === MediationProvider.INMOBI);
 
     expect(admob?.configured).toBe(false);
     expect(admob?.missingEnvVars).toEqual(['ADMOB_APP_ID', 'ADMOB_API_KEY']);
+    expect(inmobi?.configured).toBe(false);
     expect(max?.configured).toBe(true);
 
     await service.upsertConfig({
