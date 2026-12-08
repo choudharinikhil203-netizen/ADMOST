@@ -67,7 +67,7 @@ jobs:
 
           echo "Waiting for ClamAV daemon readiness..."
           clam_ready=0
-          for i in $(seq 1 40); do
+          for i in $(seq 1 60); do
             if docker compose exec -T clamav /usr/local/bin/clamdcheck.sh >/dev/null 2>&1; then
               echo "ClamAV is ready."
               clam_ready=1

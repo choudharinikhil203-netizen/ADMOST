@@ -23,7 +23,10 @@ jobs:
       - run: npm ci
       - run: npm run build:packages
       - run: npm run build:api
-      - run: npm run test:backend
+      - name: Run backend Jest suite
+        run: |
+          set -o pipefail
+          npm run test:backend -- --runInBand 2>&1 | tee jest-backend.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -31,6 +34,7 @@ jobs:
           path: |
             packages/web-sdk/dist/
             apps/api-server/dist/
+            jest-backend.log
 
   android-sdk:
     name: Android SDK & Demo App Build
@@ -41,7 +45,8 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '17'
-      - uses: android-actions/setup-android@v3
+      - name: Accept Android SDK licenses on pre-installed runner SDK
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'

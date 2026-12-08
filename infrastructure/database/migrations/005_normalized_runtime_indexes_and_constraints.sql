@@ -13,6 +13,8 @@ ALTER TABLE campaigns
 
 -- Allow 'VERIFIED' status on websites (WebsiteRecord uses PENDING|VERIFIED|REJECTED|SUSPENDED)
 ALTER TABLE websites
+  ALTER COLUMN status DROP DEFAULT;
+ALTER TABLE websites
   ALTER COLUMN status TYPE VARCHAR(20) USING status::text;
 ALTER TABLE websites
   ALTER COLUMN status SET DEFAULT 'PENDING';

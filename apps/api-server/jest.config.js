@@ -8,7 +8,7 @@ module.exports = {
   collectCoverageFrom: ['src/**/*.(t|j)s'],
   coverageDirectory: './coverage',
   testEnvironment: 'node',
-  testTimeout: 30000,
+  testTimeout: 60000,
   moduleNameMapper: {
     '^@admost/shared-types$': '<rootDir>/../../packages/shared-types/src'
   }

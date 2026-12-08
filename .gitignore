@@ -34,6 +34,7 @@ uploads/
 *.tar.gz
 *.zip
 live-integration-logs/
+jest-backend.log
 
 # Logs
 logs/
