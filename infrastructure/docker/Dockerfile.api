@@ -26,4 +26,4 @@ COPY --from=builder /app/packages/shared-types/dist ./packages/shared-types/dist
 COPY --from=builder /app/apps/api-server/dist ./apps/api-server/dist
 
 EXPOSE 4000
-CMD ["node", "apps/api-server/dist/main.js"]
+CMD ["node", "apps/api-server/dist/apps/api-server/src/main.js"]
