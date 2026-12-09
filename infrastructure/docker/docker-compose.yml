@@ -39,7 +39,7 @@ services:
       retries: 10
 
   minio:
-    image: cgr.dev/chainguard/minio:latest
+    image: minio/minio:RELEASE.2024-05-10T01-41-38Z
     container_name: admost-minio
     restart: unless-stopped
     ports:
