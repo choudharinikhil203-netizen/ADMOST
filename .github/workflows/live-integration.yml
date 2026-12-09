@@ -39,7 +39,16 @@ jobs:
       - name: Start Docker Compose infrastructure (PostgreSQL, Redis, MinIO, ClamAV, API)
         working-directory: infrastructure/docker
         run: |
-          docker compose up -d --build
+          compose_up=0
+          for attempt in 1 2 3; do
+            if docker compose up -d --build; then
+              compose_up=1
+              break
+            fi
+            echo "docker compose up failed (attempt $attempt/3), retrying in 5s..."
+            sleep 5
+          done
+          [ "$compose_up" -eq 1 ]
 
           echo "Waiting for MinIO readiness..."
           minio_ready=0
