@@ -104,7 +104,7 @@ async function run() {
   assert.equal(pubMe.body.data.email, pubEmail);
 
   console.log('6. Testing Publisher App, AdUnit, and persistent Mediation Config...');
-  const appRes = await jsonRequest(`${API_URL}/api/v1/inventory/apps`, {
+  const appRes = await jsonRequest(`${API_URL}/api/v1/publisher/apps`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${pubToken}` },
     body: JSON.stringify({
@@ -116,11 +116,10 @@ async function run() {
   assert.equal(appRes.status, 201);
   const appId = appRes.body.data.id;
 
-  const unitRes = await jsonRequest(`${API_URL}/api/v1/inventory/ad-units`, {
+  const unitRes = await jsonRequest(`${API_URL}/api/v1/publisher/apps/${appId}/ad-units`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${pubToken}` },
     body: JSON.stringify({
-      appId,
       name: 'Live Banner',
       format: 'BANNER',
       floorCpm: 0.5,
