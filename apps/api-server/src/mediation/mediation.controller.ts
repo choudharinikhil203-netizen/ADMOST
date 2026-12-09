@@ -63,16 +63,16 @@ export class MediationController {
   @Get('configs')
   @Roles(UserRole.PUBLISHER, UserRole.ADMIN)
   @ApiOperation({ summary: 'List publisher mediation placement configurations' })
-  async listConfigs(@CurrentUser() user: { id: string }, @Query('adUnitId') adUnitId?: string) {
-    return this.mediation.listConfigs(user.id, adUnitId);
+  async listConfigs(@CurrentUser('sub') publisherId: string, @Query('adUnitId') adUnitId?: string) {
+    return this.mediation.listConfigs(publisherId, adUnitId);
   }
 
   @Post('configs')
   @Roles(UserRole.PUBLISHER, UserRole.ADMIN)
   @ApiOperation({ summary: 'Create or update a mediation placement configuration' })
-  async upsertConfig(@CurrentUser() user: { id: string }, @Body() dto: UpsertMediationConfigDto) {
+  async upsertConfig(@CurrentUser('sub') publisherId: string, @Body() dto: UpsertMediationConfigDto) {
     return this.mediation.upsertConfig({
-      publisherId: user.id,
+      publisherId,
       ...dto,
     });
   }
@@ -80,8 +80,8 @@ export class MediationController {
   @Delete('configs/:id')
   @Roles(UserRole.PUBLISHER, UserRole.ADMIN)
   @ApiOperation({ summary: 'Delete a mediation placement configuration' })
-  async deleteConfig(@CurrentUser() user: { id: string }, @Param('id') id: string) {
-    await this.mediation.deleteConfig(id, user.id);
+  async deleteConfig(@CurrentUser('sub') publisherId: string, @Param('id') id: string) {
+    await this.mediation.deleteConfig(id, publisherId);
     return { deleted: true };
   }
 }
