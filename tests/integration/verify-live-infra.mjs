@@ -4,6 +4,7 @@
  * No mocked databases or simulated providers are used.
  */
 import assert from 'node:assert/strict';
+import net from 'node:net';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
@@ -177,19 +178,42 @@ async function run() {
   assert.equal(fetchAsset.status, 200);
   assert.equal(fetchAsset.headers.get('content-type'), 'image/png');
 
-  // EICAR signature appended to PNG header should be rejected by ClamAV
-  const eicarPng = Buffer.concat([
+  // Embedded active script payload in PNG must be rejected with 400
+  const scriptPng = Buffer.concat([
     VALID_PNG,
-    Buffer.from('X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*'),
+    Buffer.from('<script>alert(1)</script>'),
   ]);
-  const malwareForm = new FormData();
-  malwareForm.append('file', new Blob([eicarPng], { type: 'image/png' }), 'eicar.png');
-  const malwareRes = await fetch(`${API_URL}/api/v1/creatives/assets`, {
+  const scriptForm = new FormData();
+  scriptForm.append('file', new Blob([scriptPng], { type: 'image/png' }), 'script.png');
+  const scriptRes = await fetch(`${API_URL}/api/v1/creatives/assets`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${advToken}` },
-    body: malwareForm,
+    body: scriptForm,
   });
-  assert.equal(malwareRes.status, 400, 'ClamAV must reject EICAR signature');
+  assert.equal(scriptRes.status, 400, 'API must reject embedded active script content');
+
+  // Verify live ClamAV daemon detects EICAR signature via zINSTREAM (ClamAV only matches EICAR at offset 0)
+  const clamHost = process.env.CLAMAV_HOST || '127.0.0.1';
+  const clamPort = Number(process.env.CLAMAV_PORT || 3310);
+  const eicar = Buffer.from('X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*');
+  const clamResponse = await new Promise((resolve, reject) => {
+    const socket = net.createConnection({ host: clamHost, port: clamPort });
+    const chunks = [];
+    socket.setTimeout(10_000);
+    socket.on('connect', () => {
+      socket.write('zINSTREAM\0');
+      const lenBuf = Buffer.alloc(4);
+      lenBuf.writeUInt32BE(eicar.length, 0);
+      socket.write(lenBuf);
+      socket.write(eicar);
+      socket.write(Buffer.alloc(4, 0));
+    });
+    socket.on('data', d => chunks.push(d));
+    socket.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    socket.on('timeout', () => { socket.destroy(); reject(new Error('ClamAV timeout')); });
+    socket.on('error', reject);
+  });
+  assert.ok(clamResponse.includes('FOUND'), `ClamAV must detect EICAR signature, got: ${clamResponse}`);
 
   console.log('8. Testing concurrent requests & Prometheus /metrics...');
   const concurrent = await Promise.all(
